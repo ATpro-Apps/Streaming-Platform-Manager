@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Streaming Platform Manager</title>
+  <style>
+    body {
+      background-color: black;
+      color: red;
+      font-family: Arial, sans-serif;
+      text-align: center;
+    }
+    .hidden { display: none; }
+    .start-screen, .game-screen { margin-top: 50px; }
+    table { margin: 20px auto; border-collapse: collapse; width: 80%; color: red; }
+    th, td { border: 1px solid red; padding: 8px; text-align: center; }
+    .negative { color: #ff3333; }
+    button {
+      background-color: red;
+      color: black;
+      border: none;
+      padding: 10px 20px;
+      margin: 5px;
+      cursor: pointer;
+      font-weight: bold;
+    }
+    button:hover { background-color: #ff3333; }
+
+    /* Bar graph styles */
+    .bar-container {
+      background-color: #222;
+      width: 100%;
+      height: 20px;
+      position: relative;
+    }
+    .bar {
+      background-color: red;
+      height: 100%;
+      text-align: right;
+      padding-right: 5px;
+      box-sizing: border-box;
+      color: black;
+      font-size: 12px;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <div id="startScreen" class="start-screen">
+    <h1>Streaming Platform Manager</h1>
+    <label>Enter Company Name: <input type="text" id="companyName" placeholder="Your Company"></label><br><br>
+    <label>Set Monthly Fee ($): <input type="number" id="monthlyFee" value="15"></label><br><br>
+    <button onclick="startGame()">Start Game</button>
+  </div>
+
+  <div id="gameScreen" class="game-screen hidden">
+    <h2 id="companyHeader"></h2>
+    <h3>Cash: $<span id="cash"></span> | Subscribers: <span id="subscribers"></span></h3>
+
+    <h3>Available Content</h3>
+    <table id="contentTable"></table>
+
+    <h3>Finances</h3>
+    <table id="financeTable"></table>
+
+    <h3>Market Share</h3>
+    <table id="marketTable"></table>
+
+    <button onclick="nextTurn()">Next Turn</button>
+    <h3 id="message"></h3>
+  </div>
+
+  <script>
+    let player = { name: '', cash: 5000000, subscribers: 0, contentLibrary: [], fee: 15 };
+    let rivals = [
+      { name: 'StreamFlix', subscribers: 1000, contentLibrary: [] },
+      { name: 'BingeNow', subscribers: 1000, contentLibrary: [] }
+    ];
+    const genres = {
+      'Drama': 400000,
+      'Anime': 350000,
+      'Comedy': 500000,
+      'Science Fiction': 700000,
+      'Action': 1000000,
+      'Documentation': 250000,
+      'Thriller': 600000
+    };
+
+    let month = 1;
+    let pool = [];
+
+    function startGame() {
+      player.name = document.getElementById('companyName').value || 'My Company';
+      player.fee = parseInt(document.getElementById('monthlyFee').value) || 15;
+      document.getElementById('startScreen').classList.add('hidden');
+      document.getElementById('gameScreen').classList.remove('hidden');
+      document.getElementById('companyHeader').innerText = `${player.name} (Fee: $${player.fee}/month)`;
+      updateUI();
+    }
+
+    function generateContent() {
+      pool = [];
+      const genreKeys = Object.keys(genres);
+      let count = Math.floor(Math.random() * 3) + 3;
+      for (let i = 0; i < count; i++) {
+        let g = genreKeys[Math.floor(Math.random() * genreKeys.length)];
+        pool.push({
+          id: Date.now() + i,
+          genre: g,
+          cost: genres[g],
+          popularity: Math.floor(Math.random() * 100) + 50
+        });
+      }
+    }
+
+    function buyContent(id) {
+      const content = pool.find(c => c.id === id);
+      if (content && player.cash >= content.cost) {
+        player.cash -= content.cost;
+        player.contentLibrary.push(content);
+        pool = pool.filter(c => c.id !== id);
+        updateUI();
+      }
+    }
+
+    function rivalTurn(rival) {
+      if (pool.length > 0) {
+        let choice = pool[Math.floor(Math.random() * pool.length)];
+        rival.contentLibrary.push(choice);
+        pool = pool.filter(c => c.id !== choice.id);
+      }
+      let genreBoost = new Set(rival.contentLibrary.map(c => c.genre)).size * 300;
+      let luck = Math.floor(Math.random() * 400);
+      rival.subscribers += 200 + genreBoost + luck;
+    }
+
+    function playerGrowth() {
+      let uniqueGenres = new Set(player.contentLibrary.map(c => c.genre)).size;
+      let gain = uniqueGenres * 500;
+      let decay = Math.random() < 0.5 ? 200 : 600;
+      player.subscribers += gain - decay;
+      if (player.subscribers < 0) player.subscribers = 0;
+    }
+
+    function nextTurn() {
+      month++;
+      generateContent();
+      rivals.forEach(rival => rivalTurn(rival));
+      playerGrowth();
+      let income = player.subscribers * player.fee;
+      let expenses = 0;
+      let profit = income - expenses;
+      player.cash += profit;
+
+      if (player.subscribers >= 1000000) {
+        document.getElementById('message').innerText = "🎉 You won! Reached 1M subscribers!";
+        return;
+      }
+      for (let rival of rivals) {
+        if (rival.subscribers >= 1000000) {
+          document.getElementById('message').innerText = `💀 You lost! ${rival.name} reached 1M subscribers first.`;
+          return;
+        }
+      }
+      updateUI();
+    }
+
+    function updateUI() {
+      document.getElementById('cash').innerText = player.cash.toLocaleString();
+      document.getElementById('subscribers').innerText = player.subscribers.toLocaleString();
+
+      // Content table
+      let contentHTML = `<tr><th>Genre</th><th>Cost</th><th>Popularity</th><th>Buy</th></tr>`;
+      pool.forEach(c => {
+        contentHTML += `<tr><td>${c.genre}</td><td>$${c.cost.toLocaleString()}</td><td>${c.popularity}</td><td><button onclick="buyContent(${c.id})">Buy</button></td></tr>`;
+      });
+      document.getElementById('contentTable').innerHTML = contentHTML;
+
+      // Finances
+      let income = player.subscribers * player.fee;
+      let profit = income;
+      let profitClass = profit < 0 ? 'negative' : '';
+      document.getElementById('financeTable').innerHTML = `
+        <tr><th>Month</th><th>Income</th><th>Profit/Loss</th></tr>
+        <tr><td>${month}</td><td>$${income.toLocaleString()}</td><td class='${profitClass}'>$${profit.toLocaleString()}</td></tr>
+      `;
+
+      // Market share with bar graph
+      let totalSubs = player.subscribers + rivals.reduce((a, b) => a + b.subscribers, 0);
+      let marketHTML = `<tr><th>Company</th><th>Subscribers</th><th>Market Share</th></tr>`;
+      
+      function barRow(name, subs) {
+        let share = totalSubs > 0 ? (subs / totalSubs) * 100 : 0;
+        return `
+          <tr>
+            <td>${name}</td>
+            <td>${subs.toLocaleString()}</td>
+            <td>
+              <div class="bar-container">
+                <div class="bar" style="width:${share}%">${share.toFixed(1)}%</div>
+              </div>
+            </td>
+          </tr>`;
+      }
+
+      marketHTML += barRow(player.name, player.subscribers);
+      rivals.forEach(rival => {
+        marketHTML += barRow(rival.name, rival.subscribers);
+      });
+
+      document.getElementById('marketTable').innerHTML = marketHTML;
+    }
+
+    generateContent();
+  </script>
+</body>
+</html>
